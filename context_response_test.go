@@ -9,9 +9,9 @@ import (
 	"testing"
 
 	"github.com/gofiber/fiber/v3"
-	contractshttp "github.com/goravel/framework/contracts/http"
-	mocksconfig "github.com/goravel/framework/mocks/config"
-	"github.com/goravel/framework/support/json"
+	contractshttp "github.com/gradii/framework/contracts/http"
+	mocksconfig "github.com/gradii/framework/mocks/config"
+	"github.com/gradii/framework/support/json"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

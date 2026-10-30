@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/gofiber/fiber/v3"
-	httpcontract "github.com/goravel/framework/contracts/http"
+	httpcontract "github.com/gradii/framework/contracts/http"
 )
 
 func pathToFiberPath(relativePath string) string {

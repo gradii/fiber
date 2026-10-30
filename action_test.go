@@ -3,7 +3,7 @@ package fiber
 import (
 	"testing"
 
-	contractshttp "github.com/goravel/framework/contracts/http"
+	contractshttp "github.com/gradii/framework/contracts/http"
 	"github.com/stretchr/testify/assert"
 )
 

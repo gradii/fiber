@@ -12,7 +12,7 @@ import (
 	"sync"
 
 	"github.com/gofiber/fiber/v3"
-	"github.com/goravel/framework/support/path"
+	"github.com/gradii/framework/support/path"
 )
 
 var defineRe = regexp.MustCompile(`\{\{\s*define\s+"([^"]+)"`)

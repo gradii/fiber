@@ -3,11 +3,11 @@ package main
 import (
 	"os"
 
-	"github.com/goravel/framework/packages"
-	"github.com/goravel/framework/packages/match"
-	"github.com/goravel/framework/packages/modify"
-	"github.com/goravel/framework/support/env"
-	"github.com/goravel/framework/support/path"
+	"github.com/gradii/framework/packages"
+	"github.com/gradii/framework/packages/match"
+	"github.com/gradii/framework/packages/modify"
+	"github.com/gradii/framework/support/env"
+	"github.com/gradii/framework/support/path"
 )
 
 func main() {
@@ -28,8 +28,8 @@ func main() {
 	fiberServiceProvider := "&fiber.ServiceProvider{}"
 	appConfigPath := path.Config("app.go")
 	httpConfigPath := path.Config("http.go")
-	routeContract := "github.com/goravel/framework/contracts/route"
-	fiberFacade := "github.com/goravel/fiber/facades"
+	routeContract := "github.com/gradii/framework/contracts/route"
+	fiberFacade := "github.com/gradii/fiber/facades"
 	httpDriversConfig := match.Config("http.drivers")
 	httpConfig := match.Config("http")
 

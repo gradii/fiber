@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/gofiber/fiber/v3"
-	"github.com/goravel/framework/contracts/http"
+	"github.com/gradii/framework/contracts/http"
 	"github.com/valyala/fasthttp"
 )
 

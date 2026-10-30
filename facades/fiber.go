@@ -3,9 +3,9 @@ package facades
 import (
 	"log"
 
-	"github.com/goravel/framework/contracts/route"
+	"github.com/gradii/framework/contracts/route"
 
-	"github.com/goravel/fiber"
+	"github.com/gradii/fiber"
 )
 
 func Route(driver string) route.Route {

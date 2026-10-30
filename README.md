@@ -1,21 +1,22 @@
 # Fiber
 
-[![Doc](https://pkg.go.dev/badge/github.com/goravel/fiber)](https://pkg.go.dev/github.com/goravel/fiber)
-[![Go](https://img.shields.io/github/go-mod/go-version/goravel/fiber)](https://go.dev/)
-[![Release](https://img.shields.io/github/release/goravel/fiber.svg)](https://github.com/goravel/fiber/releases)
-[![Test](https://github.com/goravel/fiber/actions/workflows/test.yml/badge.svg)](https://github.com/goravel/fiber/actions)
-[![Report Card](https://goreportcard.com/badge/github.com/goravel/fiber)](https://goreportcard.com/report/github.com/goravel/fiber)
-[![Codecov](https://codecov.io/gh/goravel/fiber/branch/master/graph/badge.svg)](https://codecov.io/gh/goravel/fiber)
-![License](https://img.shields.io/github/license/goravel/fiber)
+[![Doc](https://pkg.go.dev/badge/github.com/gradii/fiber)](https://pkg.go.dev/github.com/gradii/fiber)
+[![Go](https://img.shields.io/github/go-mod/go-version/gradii/fiber)](https://go.dev/)
+[![Release](https://img.shields.io/github/release/gradii/fiber.svg)](https://github.com/gradii/fiber/releases)
+[![Test](https://github.com/gradii/fiber/actions/workflows/test.yml/badge.svg)](https://github.com/gradii/fiber/actions)
+[![Report Card](https://goreportcard.com/badge/github.com/gradii/fiber)](https://goreportcard.com/report/github.com/gradii/fiber)
+[![Codecov](https://codecov.io/gh/gradii/fiber/branch/main/graph/badge.svg)](https://codecov.io/gh/gradii/fiber)
+![License](https://img.shields.io/github/license/gradii/fiber)
 
-Fiber http driver for Goravel.
+Fiber HTTP driver for `github.com/gradii/framework`, a fork of
+[goravel/fiber](https://github.com/goravel/fiber) published as `github.com/gradii/fiber`.
 
 ## Install
 
 Run the command below in your project to install the package automatically:
 
 ```
-./artisan package:install github.com/goravel/fiber
+./artisan package:install github.com/gradii/fiber
 ```
 
 Or check [the setup file](./setup/setup.go) to install the package manually.
@@ -36,7 +37,7 @@ import (
     "html/template"
 
     "github.com/gofiber/fiber/v3"
-    goravelfiber "github.com/goravel/fiber"
+    goravelfiber "github.com/gradii/fiber"
 )
 
 "template": func() (fiber.Views, error) {

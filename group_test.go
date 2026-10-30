@@ -8,10 +8,10 @@ import (
 	"testing"
 
 	"github.com/gofiber/fiber/v3"
-	contractshttp "github.com/goravel/framework/contracts/http"
-	contractsroute "github.com/goravel/framework/contracts/route"
-	mocksconfig "github.com/goravel/framework/mocks/config"
-	"github.com/goravel/framework/support/json"
+	contractshttp "github.com/gradii/framework/contracts/http"
+	contractsroute "github.com/gradii/framework/contracts/route"
+	mocksconfig "github.com/gradii/framework/mocks/config"
+	"github.com/gradii/framework/support/json"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/suite"
 )
@@ -59,7 +59,7 @@ func (s *GroupTestSuite) TestGet() {
 	s.assert("GET", "/input/1", http.StatusOK, "{\"id\":\"1\"}")
 	s.assert("HEAD", "/input/1", http.StatusOK, "")
 	s.Equal(contractshttp.Info{
-		Handler: "github.com/goravel/fiber.(*GroupTestSuite).TestGet.func1",
+		Handler: "github.com/gradii/fiber.(*GroupTestSuite).TestGet.func1",
 		Method:  "GET|HEAD",
 		Path:    "/input/{id}",
 		Name:    "get",
@@ -75,7 +75,7 @@ func (s *GroupTestSuite) TestPost() {
 
 	s.assert("POST", "/input/1", http.StatusOK, "{\"id\":\"1\"}")
 	s.Equal(contractshttp.Info{
-		Handler: "github.com/goravel/fiber.(*GroupTestSuite).TestPost.func1",
+		Handler: "github.com/gradii/fiber.(*GroupTestSuite).TestPost.func1",
 		Method:  contractshttp.MethodPost,
 		Path:    "/input/{id}",
 		Name:    "post",
@@ -101,7 +101,7 @@ func (s *GroupTestSuite) TestDelete() {
 
 	s.assert("DELETE", "/input/1", http.StatusOK, "{\"id\":\"1\"}")
 	s.Equal(contractshttp.Info{
-		Handler: "github.com/goravel/fiber.(*GroupTestSuite).TestDelete.func1",
+		Handler: "github.com/gradii/fiber.(*GroupTestSuite).TestDelete.func1",
 		Method:  contractshttp.MethodDelete,
 		Path:    "/input/{id}",
 		Name:    "delete",
@@ -117,7 +117,7 @@ func (s *GroupTestSuite) TestOptions() {
 
 	s.assert("OPTIONS", "/input/1", http.StatusOK, "{\"id\":\"1\"}")
 	s.Equal(contractshttp.Info{
-		Handler: "github.com/goravel/fiber.(*GroupTestSuite).TestOptions.func1",
+		Handler: "github.com/gradii/fiber.(*GroupTestSuite).TestOptions.func1",
 		Method:  contractshttp.MethodOptions,
 		Path:    "/input/{id}",
 		Name:    "options",
@@ -133,7 +133,7 @@ func (s *GroupTestSuite) TestPatch() {
 
 	s.assert("PATCH", "/input/1", http.StatusOK, "{\"id\":\"1\"}")
 	s.Equal(contractshttp.Info{
-		Handler: "github.com/goravel/fiber.(*GroupTestSuite).TestPatch.func1",
+		Handler: "github.com/gradii/fiber.(*GroupTestSuite).TestPatch.func1",
 		Method:  contractshttp.MethodPatch,
 		Path:    "/input/{id}",
 		Name:    "patch",
@@ -155,7 +155,7 @@ func (s *GroupTestSuite) TestAny() {
 	s.assert("PATCH", "/input/1", http.StatusOK, "{\"id\":\"1\"}")
 
 	s.Equal(contractshttp.Info{
-		Handler: "github.com/goravel/fiber.(*GroupTestSuite).TestAny.func1",
+		Handler: "github.com/gradii/fiber.(*GroupTestSuite).TestAny.func1",
 		Method:  contractshttp.MethodAny,
 		Path:    "/input/{id}",
 		Name:    "any",
@@ -175,7 +175,7 @@ func (s *GroupTestSuite) TestResource() {
 	s.assert("PATCH", "/resource/1", http.StatusOK, "{\"action\":\"PATCH\",\"id\":\"1\"}")
 
 	s.Equal(contractshttp.Info{
-		Handler: "github.com/goravel/fiber.(resourceController)",
+		Handler: "github.com/gradii/fiber.(resourceController)",
 		Method:  contractshttp.MethodResource,
 		Path:    "/resource",
 		Name:    "resource",

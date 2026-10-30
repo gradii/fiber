@@ -7,9 +7,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	mockslog "github.com/goravel/framework/mocks/log"
-	"github.com/goravel/framework/support/file"
-	"github.com/goravel/framework/support/path"
+	mockslog "github.com/gradii/framework/mocks/log"
+	"github.com/gradii/framework/support/file"
+	"github.com/gradii/framework/support/path"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
