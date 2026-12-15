@@ -8,6 +8,7 @@ import (
 	"github.com/gofiber/fiber/v3"
 	contractshttp "github.com/gradii/framework/contracts/http"
 	contractsession "github.com/gradii/framework/contracts/session"
+	contractsview "github.com/gradii/framework/contracts/view"
 )
 
 type View struct {
@@ -20,16 +21,31 @@ func NewView(instance fiber.Ctx, ctx *Context) *View {
 }
 
 func (receive *View) Make(view string, data ...any) contractshttp.Response {
-	shared := ViewFacade.GetShared()
+	return receive.makeWith(resolveViewFacade(), view, data...)
+}
+
+func (receive *View) First(views []string, data ...any) contractshttp.Response {
+	viewFacade := resolveViewFacade()
+	for _, view := range views {
+		if viewFacade.Exists(view) {
+			return receive.makeWith(viewFacade, view, data...)
+		}
+	}
+
+	panic("no view exists")
+}
+
+// makeWith renders view with the given view facade, so callers that already
+// resolved it do not resolve it again.
+func (receive *View) makeWith(viewFacade contractsview.View, view string, data ...any) contractshttp.Response {
+	shared := viewFacade.GetShared()
 	if receive.ctx != nil {
-		if session, ok := receive.ctx.values[sessionKey]; ok && session != nil {
-			if sessionValue, ok := session.(contractsession.Session); ok {
-				token := sessionValue.Token()
-				shared["csrf_token"] = token
-				shared["csrf_field"] = template.HTML(
-					fmt.Sprintf(`<input type="hidden" name="_token" value="%s" />`, template.HTMLEscapeString(token)),
-				)
-			}
+		if session, ok := receive.ctx.Value(sessionKey).(contractsession.Session); ok {
+			token := session.Token()
+			shared["csrf_token"] = token
+			shared["csrf_field"] = template.HTML(
+				fmt.Sprintf(`<input type="hidden" name="_token" value="%s" />`, template.HTMLEscapeString(token)),
+			)
 		}
 	}
 	if len(data) == 0 {
@@ -52,16 +68,6 @@ func (receive *View) Make(view string, data ...any) contractshttp.Response {
 			panic(fmt.Sprintf("make %s view failed, data must be map or struct", view))
 		}
 	}
-}
-
-func (receive *View) First(views []string, data ...any) contractshttp.Response {
-	for _, view := range views {
-		if ViewFacade.Exists(view) {
-			return receive.Make(view, data...)
-		}
-	}
-
-	panic("no view exists")
 }
 
 func structToMap(data any) map[string]any {

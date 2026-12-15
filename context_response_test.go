@@ -2,15 +2,19 @@ package fiber
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/gofiber/fiber/v3"
 	contractshttp "github.com/gradii/framework/contracts/http"
 	mocksconfig "github.com/gradii/framework/mocks/config"
+	mockslog "github.com/gradii/framework/mocks/log"
 	"github.com/gradii/framework/support/json"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -46,6 +50,7 @@ func TestResponse(t *testing.T) {
 		expectCode          int
 		expectBody          string
 		expectBodyJson      string
+		expectDisposition   string
 		expectHeader        string
 		expectedCookieValue string
 	}{
@@ -193,6 +198,31 @@ func TestResponse(t *testing.T) {
 			expectCode: http.StatusOK,
 		},
 		{
+			name:   "File With Special Characters In Name",
+			method: "GET",
+			url:    "/file/special",
+			setup: func(method, url string) error {
+				path := filepath.Join(t.TempDir(), "a file 100%.txt")
+				if err := os.WriteFile(path, []byte("Goravel"), 0o644); err != nil {
+					return err
+				}
+
+				route.Get(url, func(ctx contractshttp.Context) contractshttp.Response {
+					return ctx.Response().File(path)
+				})
+
+				var err error
+				req, err = http.NewRequest(method, url, nil)
+				if err != nil {
+					return err
+				}
+
+				return nil
+			},
+			expectCode: http.StatusOK,
+			expectBody: "Goravel",
+		},
+		{
 			name:   "Download",
 			method: "GET",
 			url:    "/download",
@@ -209,7 +239,8 @@ func TestResponse(t *testing.T) {
 
 				return nil
 			},
-			expectCode: http.StatusOK,
+			expectCode:        http.StatusOK,
+			expectDisposition: `attachment; filename="README.md"`,
 		},
 		{
 			name:   "Header",
@@ -391,8 +422,7 @@ func TestResponse(t *testing.T) {
 				config: mockConfig,
 				driver: "fiber",
 			}
-			err = route.init(nil)
-			require.Nil(t, err)
+			route.init(nil)
 
 			err = test.setup(test.method, test.url)
 			assert.Nil(t, err)
@@ -423,6 +453,10 @@ func TestResponse(t *testing.T) {
 				assert.Equal(t, test.expectHeader, strings.Join(resp.Header.Values("Hello"), ""))
 			}
 
+			if test.expectDisposition != "" {
+				assert.Equal(t, test.expectDisposition, resp.Header.Get("Content-Disposition"))
+			}
+
 			if test.cookieName != "" {
 				cookies := resp.Cookies()
 				exist := false
@@ -442,7 +476,6 @@ func TestResponse(t *testing.T) {
 
 func TestResponse_Success(t *testing.T) {
 	var (
-		err        error
 		route      *Route
 		req        *http.Request
 		mockConfig *mocksconfig.Config
@@ -542,8 +575,7 @@ func TestResponse_Success(t *testing.T) {
 				config: mockConfig,
 				driver: "fiber",
 			}
-			err = route.init(nil)
-			require.Nil(t, err)
+			route.init(nil)
 
 			err := test.setup(test.method, test.url)
 			assert.Nil(t, err)
@@ -581,7 +613,6 @@ func TestResponse_Success(t *testing.T) {
 
 func TestResponse_Status(t *testing.T) {
 	var (
-		err        error
 		route      *Route
 		req        *http.Request
 		mockConfig *mocksconfig.Config
@@ -681,8 +712,7 @@ func TestResponse_Status(t *testing.T) {
 				config: mockConfig,
 				driver: "fiber",
 			}
-			err = route.init(nil)
-			require.Nil(t, err)
+			route.init(nil)
 
 			err := test.setup(test.method, test.url)
 			assert.Nil(t, err)
@@ -735,8 +765,7 @@ func TestResponse_Stream(t *testing.T) {
 		config: mockConfig,
 		driver: "fiber",
 	}
-	err := route.init(nil)
-	require.Nil(t, err)
+	route.init(nil)
 
 	route.Get("/stream", func(ctx contractshttp.Context) contractshttp.Response {
 		return ctx.Response().Status(http.StatusCreated).Stream(func(w contractshttp.StreamWriter) error {
@@ -755,6 +784,17 @@ func TestResponse_Stream(t *testing.T) {
 		})
 	})
 
+	writerErr := errors.New("stream writer failed")
+	route.Get("/stream-error", func(ctx contractshttp.Context) contractshttp.Response {
+		return ctx.Response().Status(http.StatusCreated).Stream(func(w contractshttp.StreamWriter) error {
+			if _, err := w.WriteString("partial response"); err != nil {
+				return err
+			}
+
+			return writerErr
+		})
+	})
+
 	req, err := http.NewRequest("GET", "/stream", nil)
 	assert.Nil(t, err)
 
@@ -770,6 +810,26 @@ func TestResponse_Stream(t *testing.T) {
 
 	assert.Equal(t, []string{"a", "b", "c"}, output)
 
+	t.Run("writer error", func(t *testing.T) {
+		previousLog := LogFacade
+		t.Cleanup(func() { LogFacade = previousLog })
+		mockLog := mockslog.NewLog(t)
+		mockLog.EXPECT().Error(writerErr).Once()
+		LogFacade = mockLog
+
+		req, err := http.NewRequest(http.MethodGet, "/stream-error", nil)
+		require.NoError(t, err)
+		req.Host = "example.com"
+
+		resp, err := route.Test(req)
+		require.NoError(t, err)
+		t.Cleanup(func() { assert.NoError(t, resp.Body.Close()) })
+
+		body, err := io.ReadAll(resp.Body)
+		require.NoError(t, err)
+		assert.Equal(t, http.StatusCreated, resp.StatusCode)
+		assert.Equal(t, "partial response", string(body))
+	})
 }
 
 type headerOriginMwType struct {

@@ -17,15 +17,17 @@ import (
 	"github.com/gradii/framework/contracts/config"
 	contractshttp "github.com/gradii/framework/contracts/http"
 	"github.com/gradii/framework/contracts/route"
+	contractsview "github.com/gradii/framework/contracts/view"
 	frameworkmiddleware "github.com/gradii/framework/http/middleware"
 	"github.com/gradii/framework/support"
 	"github.com/gradii/framework/support/color"
+	supporthttp "github.com/gradii/framework/support/http"
 	"github.com/gradii/framework/support/json"
 	"github.com/gradii/framework/support/str"
 	"github.com/spf13/cast"
 )
 
-// map[path]map[method]info
+// map[domain+path]map[method]info
 var routes = make(map[string]map[string]contractshttp.Info)
 
 var globalRecoverCallback func(ctx contractshttp.Context, err any) = defaultRecoverCallback
@@ -39,10 +41,18 @@ type Route struct {
 	fallback         contractshttp.HandlerFunc
 	globalMiddleware []contractshttp.Middleware
 	instance         *fiber.App
+	appConfig        fiber.Config
+	domains          []*domainRouter
+	routeHandlers    []fiber.Handler // what every route of a domain runs first: recover, logs and global middleware
 	listenConfig     fiber.ListenConfig
 	templateOnce     sync.Once
-	templateHolder   *viewsHolder
+	templateErr      error
+	templateCallback func() (fiber.Views, error) // configured callback, invoked by ensureTemplate(), not init()
+	templateHolder   *viewsHolder                // lazily bound views, filled by ensureTemplate(), reused across init() re-runs
 }
+
+// Compile-time assertion that Route satisfies view.Compiler.
+var _ contractsview.Compiler = (*Route)(nil)
 
 // NewRoute creates new fiber route instance
 // NewRoute 创建新的 fiber 路由实例
@@ -64,9 +74,7 @@ func NewRoute(config config.Config, parameters map[string]any) (*Route, error) {
 		driver:           driver,
 		globalMiddleware: globalMiddleware,
 	}
-	if err := route.init(globalMiddleware); err != nil {
-		return nil, err
-	}
+	route.init(globalMiddleware)
 
 	return route, nil
 }
@@ -108,9 +116,7 @@ func (r *Route) GetRoutes() []contractshttp.Info {
 // GlobalMiddleware 设置全局中间件
 func (r *Route) GlobalMiddleware(middleware ...contractshttp.Middleware) {
 	r.globalMiddleware = append(r.globalMiddleware, middleware...)
-	if err := r.init(r.globalMiddleware); err != nil {
-		panic(err)
-	}
+	r.init(r.globalMiddleware)
 }
 
 // Listen listen server
@@ -180,11 +186,13 @@ func (r *Route) Info(name string) contractshttp.Info {
 	return contractshttp.Info{}
 }
 
+// Recover sets the global recover callback. Call it from a provider Register or
+// Boot, or from a builder callback, because those run again during the build.
+// A callback set once outside the build is lost on refresh, and the route then
+// uses the default recovery.
 func (r *Route) Recover(callback func(ctx contractshttp.Context, err any)) {
 	globalRecoverCallback = callback
-	if err := r.init(r.globalMiddleware); err != nil {
-		panic(err)
-	}
+	r.init(r.globalMiddleware)
 }
 
 // Run run server
@@ -261,9 +269,7 @@ func (r *Route) RunTLSWithCert(host, certFile, keyFile string) error {
 // SetGlobalMiddleware sets global middleware
 func (r *Route) SetGlobalMiddleware(middlewares []contractshttp.Middleware) {
 	r.globalMiddleware = middlewares
-	if err := r.init(r.globalMiddleware); err != nil {
-		panic(err)
-	}
+	r.init(r.globalMiddleware)
 }
 
 // Shutdown gracefully shuts down the server
@@ -295,36 +301,21 @@ func (r *Route) Test(request *http.Request) (*http.Response, error) {
 	return r.instance.Test(request, fiber.TestConfig{Timeout: 0})
 }
 
-func (r *Route) init(globalMiddleware []contractshttp.Middleware) error {
+func (r *Route) init(globalMiddleware []contractshttp.Middleware) {
 	var views fiber.Views
 	template, ok := r.config.Get("http.drivers." + r.driver + ".template").(fiber.Views)
 	if ok {
 		views = template
 	} else {
-		templateCallback, ok := r.config.Get("http.drivers." + r.driver + ".template").(func() (fiber.Views, error))
-		if ok {
-			template, err := templateCallback()
-			if err != nil {
-				return err
-			}
-
-			views = template
+		if templateCallback, ok := r.config.Get("http.drivers." + r.driver + ".template").(func() (fiber.Views, error)); ok {
+			// Deferred to ensureTemplate(): init() may run before providers boot, so
+			// compiling now would miss their views and funcs (goravel/goravel#989).
+			r.templateCallback = templateCallback
 		}
-	}
 
-	if views == nil {
-		// The built-in DefaultTemplate() is intentionally NOT compiled here. It
-		// is deferred to ensureTemplate(), which runs on the first
-		// Listen/Run/Test call — after all providers have booted — so that views
-		// registered via View.LoadViewsFrom() in a provider's Boot() are picked
-		// up (see goravel/goravel#989).
-		//
-		// fiber v3 reads Config.Views from its internal config copy at render
-		// time and app.Config() returns a copy, so the binding passed to
-		// fiber.New() cannot be replaced later. A lazily-bound viewsHolder is
-		// passed instead; ensureTemplate() fills it in before the first request.
-		// The holder is reused across init() re-runs so that views compiled by a
-		// previous ensureTemplate() survive an engine rebuild.
+		// fiber v3 copies Config.Views at fiber.New(), so a lazily bound holder is
+		// passed and filled by ensureTemplate(). It is reused across init() re-runs
+		// so compiled views survive an engine rebuild.
 		if r.templateHolder == nil {
 			r.templateHolder = &viewsHolder{}
 		}
@@ -346,7 +337,7 @@ func (r *Route) init(globalMiddleware []contractshttp.Middleware) error {
 		trustedProxies = trustedProxiesConfig
 	}
 
-	instance := fiber.New(fiber.Config{
+	r.appConfig = fiber.Config{
 		Immutable:      immutable,
 		BodyLimit:      r.config.GetInt(fmt.Sprintf("http.drivers.%s.body_limit", r.driver), 4096) << 10,
 		ReadBufferSize: r.config.GetInt(fmt.Sprintf("http.drivers.%s.header_limit", r.driver), 4096),
@@ -358,7 +349,8 @@ func (r *Route) init(globalMiddleware []contractshttp.Middleware) error {
 		TrustProxyConfig: fiber.TrustProxyConfig{
 			Proxies: trustedProxies,
 		},
-	})
+	}
+	instance := fiber.New(r.appConfig)
 
 	r.listenConfig = fiber.ListenConfig{
 		EnablePrefork:   prefork,
@@ -382,52 +374,140 @@ func (r *Route) init(globalMiddleware []contractshttp.Middleware) error {
 
 	globalMiddleware = append([]contractshttp.Middleware{&recoverMiddleware{}}, globalMiddleware...)
 	handlers = append(handlers, middlewaresToFiberHandlers(globalMiddleware)...)
+	r.routeHandlers = handlers
 
+	// First, so a request on a domain runs the handlers once, in the domain's
+	// app, unless it falls back to the routes of any host.
+	instance.Use(r.serveDomain)
 	for _, handler := range handlers {
 		instance.Use(handler)
 	}
 
-	r.Router = NewGroup(
+	group := NewGroup(
 		r.config,
 		instance,
 		"",
 		[]contractshttp.Middleware{},
 		[]contractshttp.Middleware{},
-	)
+	).(*Group)
+	group.domains = r
+	r.Router = group
 	r.instance = instance
+	r.domains = nil
+	// The routes of a previous app are gone with it, so their Info is too.
+	routes = make(map[string]map[string]contractshttp.Info)
+}
+
+// domainApp returns the app of the domain, creating it on first use, the
+// handlers its routes run first, and the domain as the routes record it. A
+// request the app has no route for falls back to the routes of any host.
+// Domains that differ only in their parameter names share the app. An invalid
+// domain panics, as an invalid route does.
+func (r *Route) domainApp(domain string) (*fiber.App, []fiber.Handler, string) {
+	parsed, err := supporthttp.ParseDomain(domain)
+	if err != nil {
+		panic(err)
+	}
+
+	var router *domainRouter
+	for _, existing := range r.domains {
+		if existing.domain.Key() == parsed.Key() {
+			router = existing
+			break
+		}
+	}
+
+	if router == nil {
+		config := r.appConfig
+		config.ErrorHandler = domainErrorHandler
+		router = &domainRouter{domain: parsed, app: fiber.New(config)}
+		r.domains = append(r.domains, router)
+	}
+
+	// The handlers go on each route rather than the app, so they don't run
+	// twice for a request that falls back to the routes of any host. The
+	// domain's handler is first, so each route reads its own parameter names
+	// and the global middleware finds the route's Info.
+	return router.app, append([]fiber.Handler{domainHandler(parsed)}, r.routeHandlers...), parsed.String()
+}
+
+// serveDomain serves the request with the app of its domain: a domain without
+// parameters first, then the ones with parameters in the order they were
+// first registered. A request on no domain, or one its domain has no route for,
+// goes on to the routes of any host.
+func (r *Route) serveDomain(ctx fiber.Ctx) error {
+	if len(r.domains) == 0 {
+		return ctx.Next()
+	}
+
+	// The host Request().Host() reports, which a trusted proxy can forward.
+	router := r.domainFor(ctx.Hostname())
+	if router == nil || !router.serve(ctx.RequestCtx()) {
+		return ctx.Next()
+	}
 
 	return nil
 }
 
-// ensureTemplate lazily compiles the default template set on first use. It must
-// run after all service providers have booted so that ViewFacade is set and any
-// LoadViewsFrom()-registered directories are included. The compiled views are
-// bound into the viewsHolder that was passed to fiber.New().
-//
-// A template compile failure is terminal for the process lifetime: sync.Once
-// marks the once as done even when err != nil, so the same error is returned on
-// every subsequent call with no retry (matching the previous eager fail-fast
-// behavior, which aborted route construction in init()).
+func (r *Route) domainFor(host string) *domainRouter {
+	for _, router := range r.domains {
+		if router.domain.HasParams() {
+			continue
+		}
+		if _, ok := router.domain.Match(host); ok {
+			return router
+		}
+	}
+	for _, router := range r.domains {
+		if !router.domain.HasParams() {
+			continue
+		}
+		if _, ok := router.domain.Match(host); ok {
+			return router
+		}
+	}
+
+	return nil
+}
+
+// ensureTemplate compiles the view set once, from the configured callback or
+// DefaultTemplate() when there is none or it returns nil views, into the
+// viewsHolder bound at fiber.New(). It runs on
+// CompileViews() or the first serve call, whichever comes first, so it sees every
+// view and func registered during provider Boot. A compile error is sticky. A
+// ready fiber.Views instance needs no holder and nothing to compile.
 func (r *Route) ensureTemplate() error {
 	if r.templateHolder == nil {
 		return nil
 	}
 
-	var err error
 	r.templateOnce.Do(func() {
-		var views fiber.Views
-		views, err = DefaultTemplate()
+		var (
+			views fiber.Views
+			err   error
+		)
+		if r.templateCallback != nil {
+			views, err = r.templateCallback()
+		}
+		// A callback returning no views falls back to the default set, as it did
+		// when init() invoked the callback.
+		if err == nil && views == nil {
+			views, err = DefaultTemplate()
+		}
 		if err != nil {
+			r.templateErr = err
 			return
 		}
 		r.templateHolder.set(views)
 	})
 
-	if err != nil {
-		return fmt.Errorf("failed to compile default template set: %w", err)
-	}
+	return r.templateErr
+}
 
-	return nil
+// CompileViews implements view.Compiler; the framework calls it after every
+// provider has booted so compile errors surface at startup.
+func (r *Route) CompileViews() error {
+	return r.ensureTemplate()
 }
 
 // outputRoutes output all routes
@@ -463,7 +543,7 @@ func (r *Route) setMiddlewares(middlewares []fiber.Handler) {
 }
 
 func defaultRecoverCallback(ctx contractshttp.Context, err any) {
-	LogFacade.WithContext(ctx).Request(ctx.Request()).Error(err)
+	resolveLogFacade().WithContext(ctx).Request(ctx.Request()).Error(err)
 	ctx.Request().Abort(contractshttp.StatusInternalServerError)
 }
 
