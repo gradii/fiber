@@ -55,7 +55,7 @@ require (
 	github.com/goforj/godump v1.10.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/gookit/color v1.6.3 // indirect
-	github.com/gradii/framework v1.21.0-alpha.1
+	github.com/gradii/framework v1.21.0-alpha.2
 	github.com/grpc-ecosystem/grpc-gateway/v2 v2.34.0 // indirect
 	github.com/jmoiron/sqlx v1.4.0 // indirect
 	github.com/klauspost/compress v1.20.5 // indirect
