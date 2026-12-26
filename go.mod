@@ -7,7 +7,7 @@ toolchain go1.27.5
 require (
 	github.com/gofiber/fiber/v3 v3.7.0
 	github.com/gofiber/utils/v2 v2.6.6
-	github.com/gradii/framework v1.21.0-beta.2
+	github.com/gradii/framework v1.21.0-beta.3
 	github.com/spf13/cast v1.10.0
 	github.com/stretchr/testify v1.12.1
 	github.com/valyala/fasthttp v1.81.0
